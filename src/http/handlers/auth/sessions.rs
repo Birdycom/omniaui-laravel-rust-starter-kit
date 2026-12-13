@@ -3,7 +3,7 @@ use laravel::hash::Password;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use laravel::rate_limit::{self, Limit};
-use laravel::validation::ValidRequest;
+use laravel::validation::{InvalidInput, ValidRequest};
 use serde_json::json;
 
 use crate::http::handlers::dashboard;
@@ -12,6 +12,7 @@ use crate::models::User;
 #[laravel::input]
 #[validate(anyone)]
 pub struct Login {
+    #[transform(lowercase)]
     #[validate(required, email)]
     email: String,
     #[validate(required)]
@@ -34,9 +35,13 @@ fn demo_login() -> Option<serde_json::Value> {
 
 pub async fn store(auth: Auth<User>, login: ValidRequest<Login>) -> laravel::Result<Redirect> {
     let limit = Limit::per_minute(5);
-    let key = format!("login:{}|{}", login.email.to_lowercase(), login.request().ip());
+    let key = format!("login:{}|{}", login.email, login.request().ip());
 
-    rate_limit::check(&key, limit).await??;
+    if rate_limit::check(&key, limit).await?.is_err() {
+        return Err(InvalidInput::new()
+            .with("email", "Too many login attempts. Please try again later.")
+            .into());
+    }
 
     if let Err(error) = auth
         .attempt(&login.email, &login.password)

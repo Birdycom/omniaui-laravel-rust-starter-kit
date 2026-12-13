@@ -80,6 +80,19 @@ async fn users_can_log_in(app: Application) -> laravel::Result<()> {
 }
 
 #[laravel::test]
+async fn users_can_log_in_with_an_uppercase_email(app: Application) -> laravel::Result<()> {
+    let user = create!(User::factory() { password: "password" }).await?;
+
+    app.post("/login")
+        .form([("email", user.email.to_uppercase().as_str()), ("password", "password")])
+        .await
+        .assert_redirect_to("/dashboard")
+        .assert_authenticated_as(&user);
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn users_cannot_log_in_with_the_wrong_password(app: Application) -> laravel::Result<()> {
     let user = create!(User::factory() { password: "password" }).await?;
 
@@ -106,7 +119,7 @@ async fn login_attempts_are_throttled_after_five_failures(app: Application) -> l
     app.post("/login")
         .form([("email", user.email.as_str()), ("password", "password")])
         .await
-        .assert_too_many_requests()
+        .assert_invalid(&["email"])
         .assert_guest();
 
     Ok(())
@@ -149,6 +162,38 @@ async fn users_can_reset_their_password(app: Application) -> laravel::Result<()>
         .form([
             ("token", token.as_str()),
             ("email", user.email.as_str()),
+            ("password", "new-password"),
+            ("password_confirmation", "new-password"),
+        ])
+        .await
+        .assert_redirect_to("/login");
+
+    app.post("/login")
+        .form([("email", user.email.as_str()), ("password", "new-password")])
+        .await
+        .assert_authenticated_as(&user);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn users_can_reset_their_password_with_an_uppercase_email(app: Application) -> laravel::Result<()> {
+    let mail = mail::fake();
+    let user = User::factory().create().await?;
+    let upper = user.email.to_uppercase();
+
+    app.post("/forgot-password")
+        .form([("email", upper.as_str())])
+        .await
+        .assert_redirect();
+
+    let emails = mail.queued::<ResetPasswordEmail>();
+    let token = &emails[0].mailable().token;
+
+    app.post("/reset-password")
+        .form([
+            ("token", token.as_str()),
+            ("email", upper.as_str()),
             ("password", "new-password"),
             ("password_confirmation", "new-password"),
         ])
