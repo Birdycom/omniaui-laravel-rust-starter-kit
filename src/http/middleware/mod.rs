@@ -1,4 +1,5 @@
 mod handle_inertia_requests;
+mod https;
 
 use laravel::http::{Next, middleware};
 use laravel::prelude::*;
@@ -6,6 +7,7 @@ use laravel::prelude::*;
 use crate::http::handlers::auth::password_confirmation;
 
 pub use handle_inertia_requests::HandleInertiaRequests;
+pub use https::force_https;
 
 /// Sends users who haven't confirmed their password in the last three hours to the confirm page first.
 #[middleware]
